@@ -1,0 +1,67 @@
+--- a/vendor/adb/client/usb_libusb_device.cpp
++++ b/vendor/adb/client/usb_libusb_device.cpp
+@@ -133,14 +133,51 @@
+     return true;
+ }
+ 
++// Some USB 2.0 links report isolated transaction errors on bulk IN. The host
++// controller has already given up on that one packet, but the device still
++// holds it, so the interface can stay open. Clear the endpoint on both ends
++// (CLEAR_FEATURE(ENDPOINT_HALT) resets the data toggle on the device as well)
++// and retry only empty reads. A partial packet cannot be spliced safely.
++static int BulkInWithRecovery(libusb_device_handle* handle, unsigned char endpoint,
++                              unsigned char* buffer, int size, int* total,
++                              const std::string& serial) {
++    *total = 0;
++    int recoveries = 0;
++    while (true) {
++        int transferred = 0;
++        int r = libusb_bulk_transfer(handle, endpoint, buffer + *total, size - *total,
++                                     &transferred, 0);
++        *total += transferred;
++        if (r == LIBUSB_SUCCESS || *total != 0) return r;
++        if ((r != LIBUSB_ERROR_IO && r != LIBUSB_ERROR_PIPE && r != LIBUSB_ERROR_OTHER) ||
++            recoveries == 3) {
++            return r;
++        }
++        ++recoveries;
++        int clear = libusb_clear_halt(handle, endpoint);
++        LOG(WARNING) << serial << ": USB read " << libusb_error_name(r) << " after " << *total
++                     << "/" << size << " bytes; clear_halt " << libusb_error_name(clear)
++                     << "; retry " << recoveries;
++        if (clear != LIBUSB_SUCCESS) return r;
++    }
++}
++
+ bool LibUsbDevice::Read(apacket* packet) {
+     ADB_VLOG(USB) << "LibUsbDevice Read()";
+     int transferred;
+     int data_size = sizeof(packet->msg);
+-    auto r = libusb_bulk_transfer(device_handle_, read_endpoint_, (unsigned char*)&packet->msg,
+-                                  data_size, &transferred, 0);
++    auto r = BulkInWithRecovery(device_handle_, read_endpoint_, (unsigned char*)&packet->msg,
++                                data_size, &transferred, serial_);
+     if ((r != 0) || (transferred != data_size)) {
+         ADB_VLOG(USB) << "LibUsbDevice::READ failed at header " << libusb_error_name(r);
++        return false;
++    }
++    // Validate before resizing or issuing a payload transfer. A lost header
++    // can leave 24 bytes of shell output here instead of an ADB message.
++    if (packet->msg.magic != (packet->msg.command ^ 0xffffffffu) ||
++        packet->msg.data_length > MAX_PAYLOAD) {
++        LOG(ERROR) << serial_ << ": invalid USB header before payload; length="
++                   << packet->msg.data_length << "; closing desynchronized transport";
+         return false;
+     }
+     ADB_VLOG(USB) << "Read " << command_to_string(packet->msg.command)
+@@ -152,8 +189,8 @@
+ 
+     packet->payload.resize(packet->msg.data_length);
+     data_size = packet->msg.data_length;
+-    r = libusb_bulk_transfer(device_handle_, read_endpoint_, (unsigned char*)packet->payload.data(),
+-                             data_size, &transferred, 0);
++    r = BulkInWithRecovery(device_handle_, read_endpoint_, (unsigned char*)packet->payload.data(),
++                           data_size, &transferred, serial_);
+     if ((r != 0) || (transferred != data_size)) {
+         ADB_VLOG(USB) << "LibUsbDevice::READ failed at payload << " << libusb_error_name(r);
+         return false;

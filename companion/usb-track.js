@@ -65,11 +65,12 @@ function watchCarThings(startServer, onList, log, options = {}) {
             devices.set(serial, details.find((s) => s.startsWith("transport_id:")) || serial);
           }
         }
+        const freshStream = firstList;
         firstList = false;
         clearDeadline();
         retryDelay = retryBase;
         buffer = buffer.subarray(4 + length);
-        onList(devices);
+        onList(devices, freshStream);
         if (stopped) return;
       }
       // A complete, quiet stream is healthy. Only unfinished frames have a deadline.

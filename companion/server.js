@@ -469,7 +469,8 @@ async function pairChat(serial, attachment) {
   }
 }
 
-function onDevices(devices) {
+let reattachTimer;
+function onDevices(devices, freshStream = false) {
   if (stopping) return;
   for (const [serial, attachment] of attached) {
     if (devices.get(serial) !== attachment.transport) {
@@ -477,10 +478,28 @@ function onDevices(devices) {
       attached.delete(serial);
       for (const ws of wss.clients) ws.terminate();
       log("Car Thing ADB transport lost", serial);
+      // Limit recovery to our paired device. Never restart a shared ADB server.
+      clearTimeout(reattachTimer);
+      reattachTimer = setTimeout(() => {
+        if (!stopping && !attached.has(serial)) {
+          adb(["attach", serial], 5000).catch(err => {
+            if (!stopping && !attached.has(serial)) log("Waiting for USB discovery", err.category);
+          });
+        }
+      }, 750);
+      reattachTimer.unref();
     }
   }
   for (const [serial, transport] of devices) {
-    if (attached.has(serial) || serial !== process.env.RELAY_SERIAL) continue;
+    if (serial !== process.env.RELAY_SERIAL) continue;
+    clearTimeout(reattachTimer);
+    const existing = attached.get(serial);
+    if (existing) {
+      // A new daemon can reuse the old transport ID without its reverse rule.
+      if (freshStream) enqueue(serial, () => openTunnel(serial, existing))
+        .catch(err => { if (!isStaleAttachmentError(err)) log("Tunnel rebind:", err.message); });
+      continue;
+    }
     const attachment = { transport, delay: 4000 };
     attached.set(serial, attachment);
     function attempt() {
@@ -516,6 +535,7 @@ function stop() {
   if (stopping) return;
   stopping = true;
   clearInterval(tunnelProbe);
+  clearTimeout(reattachTimer);
 
   clearTimeout(helperRetry);
   clearTimeout(lookupTimer);

@@ -104,7 +104,8 @@ test("ADB tracker retries stalled frames without treating a quiet completed list
   await once(listener, "listening");
   const messages = [];
   const lists = [];
-  const stop = watchCarThings(async () => {}, (list) => { lists.push(list); healthy(); }, (_, detail) => messages.push(detail),
+  const streams = [];
+  const stop = watchCarThings(async () => {}, (list, fresh) => { lists.push(list); streams.push(fresh); healthy(); }, (_, detail) => messages.push(detail),
     { port: listener.address().port, transferTimeout: 200, retryBase: 10 });
   t.after(() => {
     stop();
@@ -117,9 +118,16 @@ test("ADB tracker retries stalled frames without treating a quiet completed list
   assert.equal(lists.length, 1);
   assert.equal(lists[0].get("fixture"), "transport_id:17");
   assert.ok(messages.some((line) => /frame timed out/.test(line)));
+  const peer = [...peers][0];
+  peer.write(frame);
+  for (let i=0; i<100 && lists.length<2; i++) await sleep(10);
+  peer.destroy();
+  for (let i=0; i<100 && lists.length<3; i++) await sleep(10);
+  assert.deepEqual(streams, [true, false, true]);
+  assert.equal(lists[2].get("fixture"), "transport_id:17");
   stop();
   await sleep(45);
-  assert.equal(count, 2);
+  assert.equal(count, 3);
 });
 
 test("companion entry point serves health and a loopback dashboard; shuts down its helper", { timeout: 6000 }, async (t) => {

@@ -90,7 +90,7 @@ Open [companion health](http://127.0.0.1:8891/healthz/details) on the PC while t
 <details>
 <summary><strong>How startup and recovery work</strong></summary>
 
-Windows recognizes the paired serial, restores the reverse tunnel, generates a temporary key and starts a verified binary and guard in `/tmp`. The existing kiosk stays underneath. A successful session marks the current boot so reconnecting won't override a deliberate exit or restart a crashing UI in a loop.
+Windows recognizes the paired serial, restores the reverse tunnel, generates a temporary key and starts a verified binary and guard in `/tmp`. After the native UI confirms a frame, keyboard focus and PC data, the guard suspends the verified Chromium parent and lets Supervisor stop it using its timeout. This avoids a Wayland shutdown crash on the development device. The guard starts Chromium again on exit or watchdog failure. Allow about 16 seconds for startup. A successful session marks the current boot so reconnecting won't override a deliberate exit or restart a crashing UI in a loop.
 
 After a device reboot, Windows stages the dashboard again when ADB returns. Windows must be running and logged in. No boot slots, partitions or startup files on the device are changed.
 
@@ -114,7 +114,9 @@ After a device reboot, Windows stages the dashboard again when ADB returns. Wind
 
 ## Beta status
 
-Build and simulated reconnect tests passed on the development PC. Clean installation, cold boot, overnight operation and Windows sleep/resume still need [independent hardware validation](VALIDATION.md). The development setup used a customized ADB build. USB stability with standard platform-tools is unverified. Do not rely on this dashboard for safety-critical use.
+Build and simulated reconnect tests passed on the development PC. Clean installation, cold boot, overnight operation and Windows sleep/resume still need [independent hardware validation](VALIDATION.md). The companion retries attachment to the paired device after 750 ms and restores the tunnel when the ADB tracker reconnects, even if the transport ID is reused.
+
+The development setup used a [custom ADB source patch](patches/adb-usb.patch). It retries empty USB reads after clearing the endpoint and rejects invalid packet headers before allocating memory. A malformed packet still closes the transport. This optional patch targets the android-tools 37.0.0 MinGW source tree with ADB_VLOG logging. Apply with `git apply --check` and then `git apply` from that source root using the patch path. Rebuild ADB and put it on PATH before installation. The installer does not patch or distribute ADB. USB stability with standard platform-tools is unverified. Do not rely on this dashboard for safety-critical use.
 
 ## License
 

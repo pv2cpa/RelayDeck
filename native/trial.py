@@ -101,12 +101,13 @@ def run(args):
         flags += " --saver"
     launch = "/tmp/carthing"
     if args.guarded:
-        script = (HERE / "session.sh").read_text(encoding="utf8").encode()
-        encoded = base64.b64encode(script).decode()
-        if not shell(
-            f"umask 077; echo {encoded} | base64 -d >/tmp/carthing-session.sh; sha256sum /tmp/carthing-session.sh"
-        ).startswith(hashlib.sha256(script).hexdigest() + " "):
+        script = HERE / "session.sh"
+        digest = hashlib.sha256(script.read_bytes()).hexdigest()
+        adb("push", str(script), "/tmp/carthing-session.stage")
+        if not shell("sha256sum /tmp/carthing-session.stage").startswith(digest + " "):
             raise SystemExit("Session guard verification failed")
+        if shell("chmod 700 /tmp/carthing-session.stage && mv /tmp/carthing-session.stage /tmp/carthing-session.sh && echo OK") != "OK":
+            raise SystemExit("Guard staging failed")
         launch = "/bin/sh /tmp/carthing-session.sh"
     print(
         shell(f"""
@@ -117,11 +118,11 @@ def run(args):
     setsid {launch} {args.seconds}{flags} </dev/null >/tmp/carthing.log 2>&1 &
     echo pid=$!""")
     )
-    time.sleep(5 if args.guarded else 3 if args.snapshot or args.benchmark else 1)
+    time.sleep(16 if args.guarded else 3 if args.snapshot or args.benchmark else 1)
     result = shell("tail -25 /tmp/carthing.log; pidof carthing")
     print(result)
     if args.guarded and (
-        "native foreground" not in result or not result.splitlines()[-1].isdigit()
+        "native only" not in result or not result.splitlines()[-1].isdigit()
     ):
         raise SystemExit("Guard did not confirm the switch. Check /tmp/carthing.log")
     if args.benchmark and "navigation_done page=0 samples=12" not in result:
@@ -147,7 +148,7 @@ if __name__ == "__main__":
     p.add_argument(
         "--guarded",
         action="store_true",
-        help="Watch native health and keep Chromium available. Use --seconds 0 for this boot.",
+        help="Stop the kiosk after native readiness and restore it on exit. Use --seconds 0 for this boot.",
     )
     p.add_argument(
         "--restore", action="store_true", help="Return a guarded session to Chromium"
@@ -176,8 +177,8 @@ if __name__ == "__main__":
         p.error("Use a separate trial for the screensaver")
     if args.guarded and (args.benchmark or args.snapshot):
         p.error("Use a separate foreground trial to benchmark")
-    if args.guarded and args.seconds != 0 and args.seconds < 12:
-        p.error("Allow 12 seconds for a guarded trial")
+    if args.guarded and args.seconds != 0 and args.seconds < 20:
+        p.error("Allow 20 seconds for a guarded trial")
     if not (args.guarded and args.seconds == 0) and not 1 <= args.seconds <= 86400:
         p.error("Choose a trial duration between 1 and 86400 seconds")
     run(args)

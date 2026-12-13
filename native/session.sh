@@ -5,17 +5,32 @@ set -u
 umask 077
 cd /tmp || exit 1
 child=
+browser=
+restore=0
+restore_browser() {
+    [ "$restore" = 1 ] || return 0
+    if [ -n "$browser" ] && [ "$(readlink /proc/$browser/exe)" = /usr/bin/chromium-browser/chrome ]; then
+        kill -CONT "$browser" 2>/dev/null || :
+    fi
+    for n in 1 2 3 4 5 6; do
+        supervisorctl status chromium | grep -q RUNNING && return 0
+        supervisorctl start chromium >/dev/null 2>&1 || :
+        sleep 2
+    done
+    echo "Could not restore Chromium"
+}
 alive() {
     [ -n "$child" ] && [ "$(readlink /proc/$child/exe 2>/dev/null)" = /tmp/carthing ]
 }
 cleanup() {
     trap - EXIT HUP INT TERM
+    restore_browser
     if alive; then
         kill -TERM "$child" 2>/dev/null || :
         sleep 1
         if alive; then kill -KILL "$child" 2>/dev/null || :; fi
     fi
-    echo "native session ended, Chromium remains available"
+    echo "native session ended"
     rm -f /tmp/carthing.pulse /tmp/carthing.return
     rmdir /tmp/carthing.session
 }
@@ -33,10 +48,20 @@ for n in 1 2 3 4 5 6; do
     [ -s /tmp/carthing.pulse ] && break
 done
 [ -s /tmp/carthing.pulse ] || exit 1
-# This firmware segfaults in libwayland-client during Chromium shutdown.
-# Keep the running kiosk underneath the foreground surface as a hot fallback.
-touch /tmp/relaydeck.started || exit 1
 echo "native foreground"
+touch /tmp/relaydeck.started || exit 1
+# This firmware crashes in Wayland teardown on SIGTERM. Freeze only the
+# verified kiosk parent so Supervisor uses its bounded stop timeout instead.
+# Never change autostart or signal other Chrome processes by name.
+browser=$(supervisorctl pid chromium)
+case "$browser" in ""|*[!0-9]*) exit 1;; esac
+[ "$(readlink /proc/$browser/exe)" = /usr/bin/chromium-browser/chrome ] || exit 1
+restore=1
+kill -STOP "$browser" || exit 1
+supervisorctl stop chromium || exit 1
+browser=
+supervisorctl status chromium | grep -q STOPPED || exit 1
+echo "native only"
 last=
 stale=0
 while alive; do
