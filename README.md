@@ -1,6 +1,7 @@
 <h1 align="center">RelayDeck</h1>
 <p align="center"><strong>Music, synced lyrics and Discord voice controls on your Spotify Car Thing.</strong></p>
 <p align="center">Windows 10/11 &nbsp; · &nbsp; Native Rust dashboard &nbsp; · &nbsp; Source beta</p>
+<p align="center"><strong><a href="https://relaydeck.chill-modem.workers.dev/">Explore the website and interactive demo &#8599;</a></strong></p>
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="800" alt="RelayDeck Home in Mint with playback on the left and Discord voice controls on the right">
