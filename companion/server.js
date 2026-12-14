@@ -23,6 +23,16 @@ const adbEnv = { ...process.env, ADB_LIBUSB: "1" };
 const CONFIG_DIR = path.join(process.env.APPDATA || os.homedir(), "RelayDeck");
 fs.mkdirSync(CONFIG_DIR, { recursive: true });
 const LOG = path.join(CONFIG_DIR, "companion.log");
+// Capture code locations without recording exception messages or absolute paths.
+process.on("uncaughtExceptionMonitor", (err, origin) => {
+  try {
+    const frames = String(err?.stack || "").split("\n").slice(1)
+      .map(line => line.match(/([^\\/\s()]+\.[cm]?js:\d+:\d+)\)?$/)?.[1])
+      .filter(Boolean).slice(0, 10);
+    const code = /^[A-Z0-9_]{1,50}$/.test(err?.code) ? err.code : undefined;
+    fs.appendFileSync(LOG, JSON.stringify({ time: new Date().toISOString(), origin, code, frames }) + "\n");
+  } catch { /* Preserve Node's fatal exit even if the log is unavailable. */ }
+});
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
 const MAX_WS_BUFFER = 8 * 1024 * 1024;
 let stopping = false;
@@ -558,7 +568,7 @@ server.on("error", (err) => {
     // The listener is acquired before starting helpers, so duplicate starts cannot spawn them.
     log("Could not start companion: port", PORT, "is already in use");
   } else { log("Companion listener:", err.message); }
-  process.exitCode = 1;
+  process.exitCode = err.code === "EADDRINUSE" ? 98 : 99;
   stop();
 });
 

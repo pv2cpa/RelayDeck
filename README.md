@@ -95,6 +95,8 @@ For subsequent manual starts, run `.\RelayDeck.ps1 -Action Start`. To build and 
 
 ## Troubleshooting
 
+If the Windows companion crashes, RelayDeck retries after one second. Repeated failures within a minute of startup increase the delay to 2, 4, 8 and 16 seconds before retries stop. Ctrl+C and port conflicts stop the launcher. Check `%APPDATA%\RelayDeck\supervisor.log` for exit codes and `companion.log` for JavaScript error locations. Review logs for personal information before sharing them.
+
 Open [companion health](http://127.0.0.1:8891/healthz/details) on the PC while the companion is running.
 
 | Symptom | What to check |

@@ -58,6 +58,6 @@ $env:RELAY_SERIAL=$settings.serial
 if ($Action -eq 'Restore') {
   & $env:RELAY_PYTHON native/trial.py --serial $env:RELAY_SERIAL --restore
 } else {
-  node.exe companion/server.js
+  node.exe companion/supervise.js
 }
 if ($LASTEXITCODE) { throw "RelayDeck $Action failed" }
