@@ -1,4 +1,4 @@
-<h1 align="center">RelayDeck</h1>
+<h1 align="center">RelayDeck — Spotify Car Thing mod for Windows</h1>
 <p align="center"><strong>Music, synced lyrics and Discord voice controls on your Spotify Car Thing.</strong></p>
 <p align="center">Windows 10/11 &nbsp; · &nbsp; Native Rust dashboard &nbsp; · &nbsp; Source beta</p>
 <p align="center"><strong><a href="https://relaydeck.chill-modem.workers.dev/">Explore the website and interactive demo &#8599;</a></strong></p>
@@ -9,13 +9,14 @@
 
 <p align="center">
   <a href="#screenshots">Screenshots</a> &nbsp; · &nbsp;
+  <a href="#car-thing-mod-faq">FAQ</a> &nbsp; · &nbsp;
   <a href="#installation">Installation</a> &nbsp; · &nbsp;
   <a href="#controls">Controls</a> &nbsp; · &nbsp;
   <a href="#troubleshooting">Troubleshooting</a> &nbsp; · &nbsp;
   <a href="#removal">Removal</a>
 </p>
 
-RelayDeck turns a Car Thing into a desk controller. Turn the dial to adjust volume, tap the cover to expand the player, or mute yourself in Discord without switching windows. The dashboard runs on the device. A Windows companion sends updates over USB.
+RelayDeck turns a Spotify Car Thing into a USB media controller for a Windows PC. Turn the dial to adjust volume, tap the cover to expand the player, or mute yourself in Discord without switching windows. The Rust dashboard runs directly on the Car Thing touchscreen using Slint. A Windows companion sends updates over USB.
 
 > [!IMPORTANT]
 > **You need an already ADB-enabled Car Thing.** RelayDeck cannot unlock or flash a factory-stock device. It runs from temporary storage and leaves the existing kiosk available as a fallback.
@@ -29,6 +30,20 @@ RelayDeck turns a Car Thing into a desk controller. Turn the dial to adjust volu
 | [![Synced lyrics alongside playback controls](docs/screenshots/lyrics.png)](docs/screenshots/lyrics.png) | [![Full-screen lyrics with the current line highlighted](docs/screenshots/ambient.png)](docs/screenshots/ambient.png) |
 
 Rendered on a Car Thing at 800 × 480 using the native UI with fictional track, lyric and voice data. Select a screenshot to see it at full size.
+
+## Car Thing mod FAQ
+
+### Can I use a Spotify Car Thing with my PC after the shutdown?
+
+Yes, if the device already has ADB access and meets the [compatibility requirements](#1-check-compatibility). RelayDeck controls playback on your PC through Windows media sessions. It works with Spotify and other compatible players. The PC must be on and connected over USB.
+
+### How do I know if my Car Thing is ready for modding?
+
+Connect it with a USB data cable and run `adb devices -l` from Android SDK Platform-Tools. Look for your Car Thing with the status `device`. If it appears, run the [compatibility check](#2-check-the-device) before building. If the list is empty, a lit screen only confirms power. Check the cable and ADB setup first.
+
+### Does RelayDeck replace the firmware?
+
+No. RelayDeck starts a temporary dashboard on the device. Hold the first hardware button for two seconds to return to the existing kiosk. See [removal](#removal) to disable automatic startup on Windows.
 
 ## Installation
 
