@@ -11,6 +11,7 @@
   <a href="#screenshots">Screenshots</a> &nbsp; · &nbsp;
   <a href="#car-thing-mod-faq">FAQ</a> &nbsp; · &nbsp;
   <a href="#installation">Installation</a> &nbsp; · &nbsp;
+  <a href="#build-with-ai">Build with AI</a> &nbsp; · &nbsp;
   <a href="#controls">Controls</a> &nbsp; · &nbsp;
   <a href="#troubleshooting">Troubleshooting</a> &nbsp; · &nbsp;
   <a href="#removal">Removal</a>
@@ -127,6 +128,36 @@ After a device reboot, Windows stages the dashboard again when ADB returns. Wind
 1. Hold the first hardware button for two seconds or run `.\RelayDeck.ps1 -Action Restore` in another terminal. Wait for the kiosk to reappear.
 2. Stop the foreground companion with **Ctrl+C**. Run `.\RelayDeck.ps1 -Action Uninstall` to remove the login shortcut and pairing. If the companion started at login, sign out after removing the shortcut.
 3. Remove the project folder and local profiles separately if no longer needed. A device reboot clears temporary files.
+
+## Build with AI
+
+Copy the prompt below into your coding assistant and replace the **My goal** line with the feature you want to build or the bug you want to fix.
+
+<details>
+<summary>Show the RelayDeck starter prompt</summary>
+
+```text
+Help me work on RelayDeck, the open-source Spotify Car Thing mod for Windows.
+Repository: https://github.com/pv2cpa/RelayDeck
+Interactive demo: https://relaydeck.chill-modem.workers.dev/
+
+My goal: [Describe what you want to build or fix.]
+
+Start with the current repository. Read README.md and VALIDATION.md, then inspect the files relevant to my goal. If you cannot access the repo, ask me for those files. If my goal is blank, ask what I want to change.
+
+Project map
+- native/src/main.rs is the entry point for the Rust/Slint dashboard running on the Car Thing. Design for an 800 x 480 touchscreen, physical dial and buttons, and limited memory.
+- companion/ runs on Windows 10/11. Start with server.js for the PC integrations, usb-track.js for ADB detection and dashboard-link.js for the dashboard connection. Trace both sides before changing shared messages.
+- RelayDeck.ps1 handles setup, builds and startup. The website is a simulation, separate from the device UI.
+
+Constraints
+- RelayDeck needs an already ADB-enabled Car Thing. Preserve USB reconnect behavior and the existing kiosk fallback. Never flash or unlock the device.
+- Keep credentials, serial numbers, private logs and personal assets out of commits. Check DISTRIBUTION.md before adding dependencies or redistributing assets.
+
+Make the smallest change that meets my goal. Explain which files are involved and why. For local testing, check prerequisites first and use .\RelayDeck.ps1 -Action Build on Windows without hardware. Ask before installing, changing startup settings or interacting with a connected device. Report what you tested, what you could not verify, and how I can check the result.
+```
+
+</details>
 
 ## Beta status
 
