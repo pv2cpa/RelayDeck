@@ -17,8 +17,12 @@ static class Program {
         var view=new WebView2 {Dock=DockStyle.Fill};
         window.Controls.Add(view);
         var timer=new System.Windows.Forms.Timer {Interval=login?600000:18000};
-        timer.Tick+=(_,_)=>window.Close();
-        window.Shown+=async (_,_)=>{
+        timer.Tick+=(_,_)=>Finish();
+        void Finish(){
+            if(login)window.Close();
+            else Application.ExitThread();
+        }
+        async void StartReader(){
             timer.Start();
             try {
                 var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"Profile"));
@@ -44,7 +48,7 @@ static class Program {
                         }
                         var json=await web.ExecuteScriptAsync("(()=>{const d=JSON.parse(document.querySelector('pre')?.textContent||document.body.innerText);return {plan:d.individualUsage?.plan,reset:d.billingCycleEnd}})()");
                         Save(json);
-                    } catch { } finally {reading=false;if(!login)window.Close();}
+                    } catch { } finally {reading=false;if(!login)Finish();}
                 }
                 void Save(string json){
                     using var doc=JsonDocument.Parse(json);
@@ -57,7 +61,7 @@ static class Program {
                     if(values.Count==0||reset<=DateTimeOffset.UtcNow)return;
                     File.WriteAllText(file+".tmp",JsonSerializer.Serialize(new {values,reset,checkedAt=DateTimeOffset.UtcNow}));
                     File.Move(file+".tmp",file,true);
-                    if(login)window.Close();
+                    if(login)Finish();
                 }
                 web.NavigationCompleted+=async (_,e)=>{if(e.IsSuccess)await ReadSummary();};
                 var poll=new System.Windows.Forms.Timer {Interval=1500};
@@ -70,9 +74,17 @@ static class Program {
                     poll.Start();
                 }
                 web.Navigate(login?"https://cursor.com/dashboard":summary);
-            } catch {window.Close();}
-        };
-        if(!login){window.StartPosition=FormStartPosition.Manual;window.Location=new Point(-3000,-3000);}
-        Application.Run(window);
+            } catch {Finish();}
+        }
+        if(login){
+            window.Shown+=(_,_)=>StartReader();
+            Application.Run(window);
+        }else{
+            // Initialize the control on a hidden handle. Never show or activate the form.
+            _=window.Handle;
+            _=view.Handle;
+            window.BeginInvoke((Action)StartReader);
+            Application.Run();
+        }
     }
 }
