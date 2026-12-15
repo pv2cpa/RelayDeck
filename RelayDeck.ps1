@@ -1,20 +1,32 @@
 param(
-  [ValidateSet('Install','Start','Restore','Uninstall','Build','Doctor')]
+  [ValidateSet('Install','Start','Restore','Uninstall','Build','Doctor','Run','CursorLogin')]
   [string]$Action='Install',
   [ValidateSet('Mint','Dusk')][string]$Theme='Mint',
   [string]$TimeZone='UTC',
-  [switch]$AtLogin
+  [switch]$AtLogin,
+  [switch]$Usage
 )
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $homeDir=Join-Path $env:APPDATA 'RelayDeck'
 $config=Join-Path $homeDir 'device.json'
 $shortcut=Join-Path ([Environment]::GetFolderPath('Startup')) 'RelayDeck.lnk'
+$taskName='RelayDeck-'+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+if ($Action -eq 'CursorLogin') {
+  $reader=Join-Path $PSScriptRoot 'native\cursor-usage\bin\Release\net8.0-windows\CursorUsage.exe'
+  if (!(Test-Path -LiteralPath $reader)) { throw 'Build RelayDeck before signing in.' }
+  Start-Process -FilePath $reader -ArgumentList '--login'
+  return
+}
 if ($Action -eq 'Uninstall') {
+  if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $taskName
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+  }
   foreach ($file in @($shortcut,$config)) {
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
   }
-  Write-Output 'Login shortcut and pairing removed. Stop any running companion. Discord and Muse profiles were preserved.'
+  Write-Output 'Login task and pairing removed. Stop any foreground companion. Local profiles were preserved.'
   return
 }
 if ($Action -in 'Build','Install') {
@@ -42,16 +54,27 @@ if ($Action -in 'Install','Doctor') {
   if ($Action -eq 'Doctor') { return }
   if (Get-NetTCPConnection -State Listen -LocalPort 8891 -ErrorAction SilentlyContinue) { throw 'Port 8891 in use. Stop the other companion before installing.' }
   New-Item -ItemType Directory -Force -Path $homeDir | Out-Null
-  @{serial=$serial;adb=$adb;python=$python} | ConvertTo-Json | Set-Content -LiteralPath $config -Encoding UTF8
+  @{serial=$serial;adb=$adb;python=$python;usage=[bool]$Usage;atLogin=[bool]$AtLogin} | ConvertTo-Json | Set-Content -LiteralPath $config -Encoding UTF8
   if ($AtLogin) {
-    $link=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-    $link.TargetPath=(Get-Command powershell.exe).Source
-    $link.Arguments='-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Action Start'
-    $link.WorkingDirectory=$PSScriptRoot
-    $link.Save()
+    $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $argsLine='-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "'+$PSCommandPath+'" -Action Run'
+    $job=New-ScheduledTaskAction -Execute (Get-Command powershell.exe).Source -Argument $argsLine -WorkingDirectory $PSScriptRoot
+    $who=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $when=New-ScheduledTaskTrigger -AtLogOn -User $user
+    $options=New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([timespan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $taskName -Action $job -Principal $who -Trigger $when -Settings $options -Force | Out-Null
+  } elseif (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
   }
+  if (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut }
 }
 $settings=Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
+if ($settings.atLogin -and $Action -in 'Install','Start') {
+  Start-ScheduledTask -TaskName $taskName
+  Write-Output 'Requested background launch. Check companion.log for connection status.'
+  return
+}
+$env:RELAY_USAGE=if ($settings.usage -or $Usage) { '1' } else { '0' }
 $env:RELAY_ADB=$settings.adb
 $env:RELAY_PYTHON=$settings.python
 $env:RELAY_SERIAL=$settings.serial

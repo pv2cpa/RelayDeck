@@ -1,4 +1,3 @@
-mod chat;
 mod display;
 mod icons;
 mod link;
@@ -59,7 +58,7 @@ fn main() -> Result {
     let mut focused = false;
     let mut expected = None;
     let mut samples = 0;
-    let mut open_muse = args.iter().any(|arg| arg == "--muse");
+    let mut open_usage = args.iter().any(|arg| arg == "--usage");
     while (guarded && seconds == 0) || start.elapsed().as_secs() < seconds {
         queue.dispatch_pending(&mut screen)?;
         if screen.presented && !first {
@@ -81,9 +80,9 @@ fn main() -> Result {
                 data = true;
             }
             model.receive(&ui, &link, event);
-            if model.online && open_muse {
-                open_muse = false;
-                model.action(&ui, &link, "MUSE");
+            if model.online && open_usage {
+                open_usage = false;
+                model.action(&ui, &link, "USAGE");
             }
         }
         slint::platform::update_timers_and_animations();
@@ -97,11 +96,7 @@ fn main() -> Result {
             sample = Some(Instant::now());
             let dest = [1, 3, 2, 0][step % 4];
             expected = Some(dest);
-            let x = if model.page == 2 {
-                54.
-            } else {
-                307. + dest as f32 * 111.
-            };
+            let x = 307. + dest as f32 * 111.;
             screen
                 .inputs
                 .extend([Input::Down(x, 28.), Input::Up(x, 28.)]);
@@ -133,7 +128,7 @@ fn main() -> Result {
                 Input::Down(x, y) => {
                     ignore_up = false;
                     touch = Some((x, y));
-                    if model.page != 2 && x > 705. && y < 56. {
+                    if x > 705. && y < 56. {
                         exit_hold = Some(Instant::now());
                     }
                     ui.window().dispatch_event(WindowEvent::PointerPressed {
@@ -143,32 +138,9 @@ fn main() -> Result {
                 }
                 Input::Up(x, y) if !ignore_up => {
                     exit_hold = None;
-                    if let Some((start_x, old)) = touch.take() {
-                        let height = ui.get_view_height() as f32;
-                        let top = 56. + (424. - height) / 2.;
-                        let view = top..(top + height);
-                        if model.page == 2
-                            && ui.get_viewing()
-                            && !ui.get_editing()
-                            && view.contains(&old)
-                        {
-                            ui.window().dispatch_event(WindowEvent::PointerReleased {
-                                position: slint::LogicalPosition::new(-1., -1.),
-                                button,
-                            });
-                            if (old - y).abs() > 22. {
-                                model.chat.scroll(&link, ((old - y) / 32.).round() as i32);
-                            } else if (start_x - x).abs() < 16. && view.contains(&y) {
-                                // Both viewers use 800 x 352 logical input coordinates.
-                                model.chat.tap(&link, x, (y - top) * 352. / height);
-                            }
-                            continue;
-                        }
-                        let swipe = (old - y).abs() > 42.
-                            && matches!(model.page, 1 | 2)
-                            && old > 120.
-                            && old < 390.
-                            && !ui.get_editing();
+                    if let Some((_, old)) = touch.take() {
+                        let swipe =
+                            (old - y).abs() > 42. && model.page == 1 && old > 120. && old < 390.;
                         let position = if swipe {
                             slint::LogicalPosition::new(-1., -1.)
                         } else {
@@ -255,9 +227,6 @@ fn main() -> Result {
             .map(|d| d.as_millis().min(wait) as i32)
             .unwrap_or(wait as i32);
         Display::wait(&mut queue, &link.wake, wait)?;
-    }
-    if model.page == 2 {
-        model.chat.leave(&ui, &link);
     }
     link.shutdown();
     eprintln!("finished frames={} online={}", screen.frames, model.online);

@@ -93,8 +93,8 @@ def run(args):
             raise SystemExit("Staging failed")
     print("Verified", digest[:12], flush=True)
     flags = " --benchmark" if args.benchmark else ""
-    if args.muse:
-        flags += " --muse"
+    if args.usage:
+        flags += " --usage"
     if args.snapshot:
         flags += " --snapshot"
     if args.saver:
@@ -160,10 +160,10 @@ if __name__ == "__main__":
         help="Preview the installed screensaver locally without disconnecting",
     )
     p.add_argument("--benchmark", action="store_true")
-    p.add_argument("--muse", action="store_true", help="Open the personal Muse panel")
+    p.add_argument("--usage", action="store_true", help="Open provider limits")
     args = p.parse_args()
-    if args.muse and (args.snapshot or args.benchmark or args.saver):
-        p.error("Muse is private. Use it separately from diagnostics.")
+    if args.usage and (args.snapshot or args.benchmark or args.saver):
+        p.error("Usage is private. Use it separately from diagnostics.")
     serial = args.serial
     devices = subprocess.check_output([ADB, "devices", "-l"], text=True)
     ids = re.findall(r"^(\S+)\s+device\b.*model:Car_Thing\b", devices, re.MULTILINE)

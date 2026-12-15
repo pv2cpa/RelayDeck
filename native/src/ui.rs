@@ -18,6 +18,7 @@ component Card inherits Rectangle {
 }
 
 export struct Member { name:string, flags:string, speaking:bool, avatar:image, initial:string, has-avatar:bool }
+export struct LimitRow { provider:string, period:string, left:float, amount:string, reset:string, stale:bool }
 export component Dashboard inherits Window {
     width:800px; height:480px; background:#0e1426;
     in property<bool> dusk;
@@ -52,22 +53,15 @@ export component Dashboard inherits Window {
     in property<bool> show-lyrics;
     in property<string> share-note;
     in property<bool> offline;
-    in property<string> phase;
-    in property<image> muse-view;
-    in property<string> draft;
-    in property<bool> busy;
-    in property<bool> editing;
-    in property<[string]> keys;
-    in property<bool> viewing;
-    in property<bool> has-draft;
-    in property<int> view-height:424;
+    in property<[LimitRow]> limits;
+    in property<string> freshness:"Checking providers...";
     callback action(string);
     private property<bool> big: page==3;
-    if page!=2: Rectangle { x:0;y:0;width:800px;height:56px;background:root.dusk ? #54304c : #163749;
+    Rectangle { x:0;y:0;width:800px;height:56px;background:root.dusk ? #54304c : #163749;
         Image { x:14px;y:10px;width:36px;height:36px;source:root.lens; }
         Label {x:62px;y:4px;width:160px;height:27px;text:root.clock;horizontal-alignment:left;font-size:21px;font-weight:700;}
         Label {x:63px;y:31px;width:160px;height:19px;text:root.date;horizontal-alignment:left;font-size:13px;color:#bedde0;}
-        for tab[i] in ["HOME","VOICE","MUSE","MEDIA"]: Badge {
+        for tab[i] in ["HOME","VOICE","USAGE","MEDIA"]: Badge {
             x:255px + i*111px;y:8px;width:104px;height:40px;
             selected:root.page==i;label:tab;tap=>{root.action(tab);}
         }
@@ -158,54 +152,25 @@ export component Dashboard inherits Window {
         }
     }
     if page==2: Rectangle {
-        x:0; y:0; width:800px; height:480px; background:#10172c;
-        Rectangle { x:0; y:0; width:800px; height:56px; background:#131c32;
-            Badge { x:8px; y:6px; width:96px; height:44px;
-                label:root.editing ? "Done" : "Home";
-                tap=>{root.action(root.editing ? "edit" : "HOME");}
-            }
-            if !root.has-draft || root.busy || root.editing: Rectangle {
-                x:120px; width:root.busy ? 532px : 420px; height:56px;
-                Rectangle{x:0; y:23px; width:10px; height:10px; border-radius:5px;
-                    background:root.viewing ? #68e2ad : #ffbd62;}
-                Label{x:21px; width:parent.width - 21px; height:56px;
-                    horizontal-alignment:left; font-size:18px; font-weight:700;
-                    text:root.editing ? "Draft" : root.viewing && root.phase!="" ? root.phase : "Muse";}
-            }
-            if root.viewing && root.has-draft && !root.busy && !root.editing: Badge {
-                x:112px; y:6px; width:558px; height:44px; label:root.draft;
-                tap=>{root.action("edit");}
-            }
-            if root.viewing && !root.busy && !root.has-draft && !root.editing: Badge {
-                x:558px; y:6px; width:112px; height:44px; label:"Type"; tap=>{root.action("edit");}
-            }
-            if root.viewing && (!root.editing || root.has-draft): Badge {
-                x:678px; y:6px; width:114px; height:44px;
-                label:root.busy ? "Cancel" : root.has-draft ? "Insert" : "Mic";
-                selected:!root.busy && root.has-draft; danger:root.busy;
-                tap=>{root.action(root.has-draft && !root.busy ? "insert" : "mic");}
-            }
+        x:18px;y:64px;width:764px;height:412px;
+        Label{x:8px;y:0;height:42px;width:260px;text:"AI limits";font-size:24px;font-weight:700;horizontal-alignment:left;}
+        Label{x:285px;y:0;height:42px;width:470px;text:root.freshness;color:#b9c9ed;font-size:16px;horizontal-alignment:right;}
+        TouchArea{x:0;y:0;width:764px;height:44px;clicked=>{root.action("refresh");}}
+        for h[i] in ["PROVIDER","LIMIT","REMAINING","RESETS"]:Label {
+            x:i==0 ? 14px : i==1 ? 160px : i==2 ? 327px : 579px;
+            y:44px;height:26px;width:150px;text:h;horizontal-alignment:left;font-size:13px;color:#9db0d9;font-weight:700;
         }
-        if !root.viewing: Rectangle {
-            x:0; y:56px; width:800px; height:424px;
-            Label{x:36px;y:108px;width:728px;height:82px;wrap:word-wrap;text:root.phase;font-size:21px;}
-            if root.online: Badge{x:262px;y:210px;width:276px;height:56px;selected:true;label:"Open on PC";tap=>{root.action("show");}}
-        }
-        if root.viewing && !root.editing: Image {
-            x:0; y:56px + (424px - root.view-height*1px)/2; width:800px;
-            height:root.view-height*1px; source:root.muse-view; image-fit:fill;
-        }
-        if root.viewing && root.editing: Rectangle {
-            x:8px; y:64px; width:784px; height:408px;
-            Label{x:12px;y:0px;width:760px;height:79px;
-                text:root.draft=="" ? "Type your message" : root.draft;
-                horizontal-alignment:left; font-size:22px; wrap:word-wrap;}
-            for key[i] in root.keys: Badge {
-                width:i==31 ? 309px : i==30 || i==32 || i==33 ? 111px : i==34 ? 118px : 73px;
-                x:i<30 ? mod(i,10)*79px : i==30 ? 0px : i==31 ? 117px : i==32 ? 432px : i==33 ? 549px : 666px;
-                height:74px; y:86px + floor(i/10)*81px; label:key;
-                selected:key=="Done"; tap=>{root.action("key/" + key);}
+        if root.limits.length==0: Label{y:165px;height:70px;text:root.freshness=="Enable Usage on the PC" ? "Install with -Usage to see account limits" : "Check provider sign-ins on your PC";color:#bbc9e9;}
+        for row[i] in root.limits:Rectangle {
+            x:0;y:73px + i*48px;width:764px;height:44px;border-radius:9px;background:#192440;
+            property<color> accent:row.stale ? #98a6c3 : row.left<=0.1 ? #ff8390 : row.left<=0.25 ? #ffcb6d : #61e6bd;
+            Label{x:14px;width:142px;text:row.provider;font-weight:700;horizontal-alignment:left;color:row.provider=="Codex" ? #87e7ce : row.provider=="Gemini" ? #a6bfff : #ece2ff;}
+            Label{x:160px;width:160px;text:row.period;horizontal-alignment:left;font-size:17px;}
+            Rectangle{property<color> fill-color:parent.accent;x:327px;y:17px;width:143px;height:10px;background:#0a1224;border-radius:5px;
+                Rectangle{x:0;width:parent.width*row.left;height:10px;background:parent.fill-color;border-radius:5px;}
             }
+            Label{x:477px;width:74px;text:row.amount;color:parent.accent;font-weight:700;horizontal-alignment:right;}
+            Label{x:579px;width:181px;text:row.reset;horizontal-alignment:left;color:#c5d0ea;font-size:16px;}
         }
     }
     if ambient:Rectangle {

@@ -8,6 +8,8 @@ try {
     if ($Windows) {
         dotnet build windows -c Release --nologo
         if ($LASTEXITCODE) { throw 'Windows helper build failed' }
+        dotnet build cursor-usage -c Release --nologo
+        if ($LASTEXITCODE) { throw 'Cursor reader build failed' }
         dotnet build muse-window -c Release --nologo
         if ($LASTEXITCODE) { throw 'Muse window build failed' }
     }

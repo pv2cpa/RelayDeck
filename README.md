@@ -74,13 +74,14 @@ rustup target add aarch64-unknown-linux-musl
 .\RelayDeck.ps1 -Action Install -TimeZone America/New_York -Theme Mint -AtLogin
 ```
 
-The installer fetches dependencies, builds the dashboard and helpers, runs tests, remembers the connected device and starts the companion in the foreground. The initial Rust build can take several minutes. No administrator rights are required. Review downloaded scripts before allowing local execution.
+The installer fetches dependencies, builds the dashboard and helpers, runs tests, remembers the connected device and starts the companion. With `-AtLogin`, Windows Task Scheduler runs it independently of the terminal. The initial Rust build can take several minutes. No administrator rights are required. Review downloaded scripts before allowing local execution.
 
 | Option | What it does |
 | --- | --- |
 | `-Theme Mint` | Choose **Mint** or **Dusk** at build time. |
 | `-TimeZone America/New_York` | Use your IANA time zone. Missing or unknown zones fall back to UTC. The clock uses the device's system time. |
-| `-AtLogin` | Start the companion at Windows sign-in. Omit for manual startup. |
+| `-AtLogin` | Run in the background now and at Windows sign-in. Omit for foreground startup. |
+| `-Usage` | Enable the optional AI usage reader for the paired device. Off by default. |
 
 For subsequent manual starts, run `.\RelayDeck.ps1 -Action Start`. To build and test without hardware, run `.\RelayDeck.ps1 -Action Build`. Theme and time zone changes take effect on the next native launch after rebuilding.
 
@@ -91,7 +92,15 @@ For subsequent manual starts, run `.\RelayDeck.ps1 -Action Start`. To build and 
 | **Home** | Control playback, check who's speaking and adjust volume with the dial. |
 | **Media** | Tap the artwork to switch between cover art and synced lyrics when available. Tap ambient lyrics to return to the player. |
 | **Voice** | Mute, deafen, share your screen or leave a call. [Set up Discord locally](http://127.0.0.1:8891/setup) with your own app credentials. Test sharing in a private channel first. |
-| **Muse** | Sign in on the PC and select **Share with Car Thing**. The viewer hides in the tray. Use the mint M icon to stop sharing or exit. |
+| **Usage** | Check remaining account limits and reset times. Tap the heading or press the dial to refresh. |
+
+### AI usage setup
+
+Add `-Usage` to the install command above. For a foreground session you can also run `.\RelayDeck.ps1 -Action Start -Usage` without changing the saved setting. The dashboard checks every 30 seconds while this tab is open. Each provider works independently.
+
+- **Codex** uses the signed-in Codex app server. **Gemini** uses Antigravity's `agy usage --json`. Both readers expect the default per-user Windows installs.
+- **Cursor** requires a separate sign-in. Run `.\RelayDeck.ps1 -Action CursorLogin` after building. Sign in through the window that opens. RelayDeck uses Cursor's dashboard usage summary, which can change without notice. It checks at most once every two minutes and drops cached results after ten minutes.
+- The reader runs on a separate Windows desktop to keep background checks from taking focus. It runs as your user and has the same permissions. No T3 installation is required.
 
 ## Troubleshooting
 
@@ -119,7 +128,7 @@ After a device reboot, Windows stages the dashboard again when ADB returns. Wind
 <summary><strong>Privacy and local data</strong></summary>
 
 - Track metadata can be sent to MusicBrainz and LRCLIB. Lyrics availability varies.
-- The Muse viewer pauses capture when you leave the tab. A new viewer requires consent again. Treat the shared device as an unlocked screen. Dictation uses the PC microphone on request.
+- Usage sends remaining percentages and reset times to the paired screen. Cursor stores its sign-in profile and usage cache under `%LOCALAPPDATA%\RelayDeck\CursorUsage`. Keep this folder private. Uninstall preserves it.
 - Settings, logs, the device serial and optional Discord credentials and tokens live in `%APPDATA%\RelayDeck`. Discord secrets are local JSON. WebView2 keeps its profile under `%LOCALAPPDATA%\RelayDeck`. Keep both directories private.
 - The dashboard socket requires a temporary pairing key. Use a trusted PC and device. Keep raw logs, keys, usernames and transcripts out of issue reports.
 
@@ -128,7 +137,7 @@ After a device reboot, Windows stages the dashboard again when ADB returns. Wind
 ## Removal
 
 1. Hold the first hardware button for two seconds or run `.\RelayDeck.ps1 -Action Restore` in another terminal. Wait for the kiosk to reappear.
-2. Stop the foreground companion with **Ctrl+C**. Run `.\RelayDeck.ps1 -Action Uninstall` to remove the login shortcut and pairing. If the companion started at login, sign out after removing the shortcut.
+2. If running in the foreground, press **Ctrl+C**. Run `.\RelayDeck.ps1 -Action Uninstall` to stop and remove the login task, legacy shortcut and pairing.
 3. Remove the project folder and local profiles separately if no longer needed. A device reboot clears temporary files.
 
 ## Build with AI

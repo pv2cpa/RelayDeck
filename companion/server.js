@@ -201,6 +201,16 @@ wss.on("connection", (ws, req) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg) return;
+    if (msg.type === "usage" && ws.native) {
+      if (process.env.RELAY_USAGE !== "1") {
+        return send(ws, "usage", {rows: [], status: "Enable Usage on the PC"});
+      }
+      if (ws.readingUsage) return;
+      ws.readingUsage = true;
+      return void require("./usage").readLimits().then(data => {
+        if (!stopping && ws.readyState === 1) send(ws, "usage", data);
+      }).catch(() => log("Provider usage unavailable")).finally(() => { ws.readingUsage = false; });
+    }
     if (msg.type === "muse" && ws.carThing) {
       return void chat.handle(ws, msg, data => send(ws, "muse", data)).catch(() => log("Muse request failed"));
     }
@@ -553,6 +563,7 @@ function stop() {
   for (const attachment of attached.values()) {
     clearTimeout(attachment.retry);
   }
+  if (process.env.RELAY_USAGE === "1") require("./usage").stopUsage();
   chat.stop();
   attached.clear();
   stopTrack();

@@ -4,7 +4,7 @@ use crate::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
-use slint::{Image, SharedPixelBuffer, SharedString};
+use slint::{Model as _, Image, SharedPixelBuffer, SharedString};
 use std::time::{Duration, Instant};
 
 fn text(v: &Value) -> &str {
@@ -62,7 +62,7 @@ pub struct Model {
     volume_until: Instant,
     level_text: String,
     share_until: Instant,
-    pub chat: crate::chat::Chat,
+    usage_due: Instant,
     lyric_tries: u8,
     lyric_due: Instant,
 }
@@ -90,7 +90,7 @@ impl Model {
             volume_until: now,
             level_text: "Volume".into(),
             share_until: now,
-            chat: Default::default(),
+            usage_due: now,
             lyric_tries: 0,
             lyric_due: now,
         }
@@ -107,7 +107,7 @@ impl Model {
                 .into(),
         );
     }
-    pub fn receive(&mut self, ui: &Dashboard, link: &Link, mut event: Value) {
+    pub fn receive(&mut self, ui: &Dashboard, _link: &Link, mut event: Value) {
         let now = Instant::now();
         let mut d = event["data"].take();
         match text(&event["type"]) {
@@ -117,7 +117,7 @@ impl Model {
                 ui.set_offline(false);
                 eprintln!("companion connected");
                 if self.page == 2 {
-                    self.chat.join(link);
+                    self.usage_due = now;
                 }
             }
             "offline" => {
@@ -130,7 +130,8 @@ impl Model {
                     };
                 }
                 self.online = false;
-                self.chat.hide(ui);
+                ui.set_limits(Default::default());
+                ui.set_freshness("Checking providers...".into());
                 self.playing = false;
                 ui.set_online(false);
                 ui.set_playing(false);
@@ -266,7 +267,25 @@ impl Model {
                 );
                 self.share_until = now + Duration::from_secs(4);
             }
-            "muse" if self.page == 2 => self.chat.receive(ui, link, d),
+            "usage" if self.page == 2 => {
+                let rows: Vec<_> = d["rows"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(7)
+                    .map(|r| crate::ui::LimitRow {
+                        provider: text(&r["provider"]).into(),
+                        period: text(&r["period"]).into(),
+                        left: num(&r["left"]).clamp(0., 1.) as f32,
+                        amount: text(&r["amount"]).into(),
+                        reset: text(&r["reset"]).into(),
+                        stale: r["stale"] == true,
+                    })
+                    .collect();
+                if ui.get_limits().row_count() != rows.len() { eprintln!("usage_rows={}", rows.len()); }
+                ui.set_limits(rows.as_slice().into());
+                ui.set_freshness(text(&d["status"]).into());
+            }
             _ => {}
         }
     }
@@ -299,17 +318,14 @@ impl Model {
         let dest = match a {
             "HOME" => Some(0),
             "VOICE" => Some(1),
-            "MUSE" => Some(2),
+            "USAGE" => Some(2),
             "MEDIA" => Some(3),
             "expand" => Some(if self.page == 3 { 0 } else { 3 }),
             _ => None,
         };
         if let Some(dest) = dest {
-            if self.page == 2 && dest != 2 {
-                self.chat.leave(ui, link);
-            }
-            if dest == 2 && self.page != 2 {
-                self.chat.join(link);
+            if dest == 2 {
+                self.usage_due = Instant::now();
             }
             self.page = dest;
             ui.set_page(dest);
@@ -329,12 +345,11 @@ impl Model {
             "prev" | "next" | "playpause" => "media",
             "share" | "mute" | "deafen" | "leave" => "discord",
             "get" | "up" | "down" => "volume",
-            _ => {
-                if self.page == 2 {
-                    self.chat.action(ui, link, a)
-                }
+            "refresh" => {
+                self.usage_due = Instant::now();
                 return;
             }
+            _ => return,
         };
         link.send(json!({"type":kind,"action":a}));
     }
@@ -349,7 +364,7 @@ impl Model {
                 .min(self.members.len().saturating_sub(5));
             self.member_list(ui);
         } else if self.page == 2 {
-            self.chat.scroll(link, delta);
+            return;
         } else {
             self.action(ui, link, if delta > 0 { "next" } else { "prev" });
         }
@@ -357,11 +372,11 @@ impl Model {
     pub fn key(&mut self, ui: &Dashboard, link: &Link, k: u32, down: bool) {
         let now = Instant::now();
         match (k, down) {
-            (4, true) if self.page == 2 => self.action(ui, link, "mic"),
+            (4, true) if self.page == 2 => self.action(ui, link, "refresh"),
             (2..=5, true) => self.action(
                 ui,
                 link,
-                ["HOME", "VOICE", "MUSE", "MEDIA"][(k - 2) as usize],
+                ["HOME", "VOICE", "USAGE", "MEDIA"][(k - 2) as usize],
             ),
             (1 | 14 | 158, true) => self.action(ui, link, "HOME"),
             (28 | 57, true) if self.held.is_none() => self.held = Some(now),
@@ -373,7 +388,7 @@ impl Model {
                     self.action(
                         ui,
                         link,
-                        ["playpause", "mute", "mic", "playpause"][self.page as usize],
+                        ["playpause", "mute", "refresh", "playpause"][self.page as usize],
                     );
                 }
             }
@@ -418,7 +433,10 @@ impl Model {
             return;
         }
         if self.page == 2 {
-            self.chat.tick(ui, link);
+            if now >= self.usage_due {
+                link.send(json!({"type":"usage"}));
+                self.usage_due = now + Duration::from_secs(30);
+            }
             return;
         }
         if self.page == 1 {
